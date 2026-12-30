@@ -1,0 +1,9 @@
+# ビルドで作られるもの(node build.js で再生成)
+index.html
+preview.html
+# 依存と一時ファイル
+node_modules/
+tests/*.png
+*.log
+*.pid
+.env*
