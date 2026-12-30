@@ -1,5 +1,4 @@
-# ビルドで作られるもの(node build.js で再生成)
-index.html
+# ビルドで作られるもの(node build.js で再生成)。index.html は GitHub Pages で公開するので入れる
 preview.html
 # 依存と一時ファイル
 node_modules/

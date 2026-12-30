@@ -8,7 +8,7 @@
 - Claudeのページ版(`preview.html`): 招待された人どうしは `ClaudeRoom`(`src/net.js`)でリアルタイム接続。中継所は使わない。
 
 ## はじめに
-`node build.js` で `index.html`(Web上に置く版)と `preview.html`(Claudeのページ用)を作ります。どちらもリポジトリには入れていません。
+`node build.js` で `index.html`(GitHub Pages で公開する版)と `preview.html`(Claudeのページ用。リポジトリには入れない)を作ります。`src/` を変えたら、ビルドして `index.html` も一緒にコミットします。
 
 ## 画面のテスト
 Playwright が必要です。`cd tests && npm install && node server.js` を動かしたまま、別の画面で次を実行します。
