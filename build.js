@@ -4,5 +4,5 @@ const js = ['content.js', 'content2.js', 'content3.js', 'content4.js', 'content5
 const html = r('page.html').replace('/*CSS*/', () => r('style.css')).replace('/*QR*/', () => r('qrcode.min.js')).replace('/*JS*/', () => js);
 fs.writeFileSync(__dirname + '/index.html', html);
 // Claudeのページ用の試遊版(外部通信ができないので1台プレイのみ)
-fs.writeFileSync(__dirname + '/preview.html', html.replace('/*ONLINE*/true', 'false'));
+fs.writeFileSync(__dirname + '/preview.html', html.replace('/*ONLINE*/true', 'false').replace("/*PAGE*/''", "'https://claude.ai/artifact/78SE8A2wggztQpqGGTk18k'"));
 console.log('index.html', Math.round(fs.statSync(__dirname + '/index.html').size / 1024) + 'KB');

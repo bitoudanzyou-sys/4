@@ -48,20 +48,25 @@ class Room { // 全端末が同じ計算をする「ロックステップ」。�
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', TE.encode('goshusho-life/8/' + this.code)));
     this.key = await crypto.subtle.importKey('raw', h.slice(0, 16), 'AES-GCM', false, ['encrypt', 'decrypt']);
     this.t = 'gsl8/' + [...h.slice(16, 28)].map(x => x.toString(16).padStart(2, '0')).join('') + '/';
-    try { const s = JSON.parse(localStorage.getItem('gl8_room_' + this.code)); if (s && s.st && Date.now() - s.at < 864e5) { this.st = s.st; this.me.n = s.n; this.me.v = s.v; } } catch (e) {}
+    this.restore();
     this.b = BROKERS.map(u => new Mqtt(u, this.t + '#', (t, p, r) => { this.rx = this.rx.then(() => this.recv(t, p, r)).catch(() => {}); }, () => { this.hello(); if (this.st) this.sendState(true); this.cb(); }));
+    this.wake();
+  }
+  wake() {
     this.hb = setInterval(() => { this.hello(); this.cb('tick'); }, 4000);
-    this.vis = () => { if (!document.hidden) { this.b.forEach(b => b.kick()); this.hello(); } };
+    this.vis = () => { if (!document.hidden) { (this.b || []).forEach(b => b.kick()); this.hello(); } };
     document.addEventListener('visibilitychange', this.vis); addEventListener('online', this.vis); addEventListener('pageshow', this.vis);
   }
+  restore() { try { const s = JSON.parse(localStorage.getItem('gl8_room_' + this.code)); if (s && s.st && Date.now() - s.at < 864e5) { this.st = s.st; this.me.n = s.n; this.me.v = s.v; } } catch (e) {} }
   get up() { return this.b ? this.b.filter(b => b.up).length : 0; }
   send(t, o) { const s = TE.encode(JSON.stringify(o)); this.tq = this.tq.then(async () => { const iv = crypto.getRandomValues(new Uint8Array(12)); const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, s)); const p = cat(iv, c); this.b.forEach(b => b.pub(this.t + t, p)); }).catch(() => {}); }
   hello() { this.me.q = Math.max(Date.now(), this.me.q + 1); this.me.sn = this.st ? this.st.n : 0; this.send('p/' + this.me.id, this.me); }
   sendState(f) { if (!f && Date.now() - this.lastS < 1200) return; this.lastS = Date.now(); this.send('s', this.st); }
   save() { try { localStorage.setItem('gl8_room_' + this.code, JSON.stringify({ st: this.st, n: this.me.n, v: this.me.v, at: Date.now() })); } catch (e) {} }
   async recv(t, p, ret) {
-    const o = JSON.parse(TD.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: p.slice(0, 12) }, this.key, p.slice(12))));
-    const k = t.slice(this.t.length);
+    this.take(t.slice(this.t.length), JSON.parse(TD.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: p.slice(0, 12) }, this.key, p.slice(12)))), ret);
+  }
+  take(k, o, ret) { // 受け取った中身を反映する(k: s=ゲームの状態 / p/ID=参加者)
     if (k == 's') {
       if (!o || !Array.isArray(o.pl) || !(o.n > 0)) return; const c = this.st;
       if (!c || o.n > c.n || (o.n == c.n && JSON.stringify(o) < JSON.stringify(c))) { this.st = o; this.save(); this.cb('state'); this.step(); }
@@ -97,4 +102,38 @@ class LocalRoom { // 1台回し用。同じ画面から全員の入力を受け�
   submit(id, v) { this.inp[id] = v; const n = this.st.n; this.step(); if (this.st.n == n) this.save(); }
   step() { let moved = 0; for (let g = 0; g < 50; g++) { const nd = need(this.st); if (!nd.length || !nd.every(id => id in this.inp)) break; this.st = reduce(this.st, this.inp); this.inp = {}; moved = 1; } if (moved) this.save(); this.cb(moved ? 'state' : undefined); }
   begin(st) { this.gid = 'g' + Date.now().toString(36); this.st = st; this.inp = {}; this.save(); this.cb('state'); } leave() {}
+}
+
+// ===== Claudeのページの中での通信: 招待されてログインしている人どうしを、claude の room でつなぐ =====
+// 自分の入力と状態を「いまの自分」として公開し合う。1人分は4KBまでなので、ゲームの状態は圧縮して最大6個の小部屋に分ける
+const PART = 3400, b64 = u => { let r = ''; for (let i = 0; i < u.length; i += 8192) r += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(r); };
+const pipe = async (u, T) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(T)).arrayBuffer());
+class ClaudeRoom extends Room {
+  constructor(code, me, cb, hub) { super(code, me, cb); this.hub = hub; this.rs = []; this.got = {}; this.gone = false; }
+  get up() { return this.rs[0] && this.hub.connected() ? 1 : 0; }
+  async start() { this.restore(); this.wake(); for (let i = 0; i < 7; i++) this.join(i); }
+  async join(i) { // 0番=参加者、1〜6番=ゲームの状態
+    if (this.gone) return;
+    try {
+      const r = await this.hub.join('gl8-' + this.code.toLowerCase() + '-' + i); if (this.gone) return r.leave(); this.rs[i] = r;
+      const lost = e => { if (this.rs[i] !== r) return; this.rs[i] = null; if (!this.gone && e.code != 'not_permitted') setTimeout(() => this.join(i), 2000); this.cb(); };
+      r.onPeers(c => { for (const p of [...c.joined, ...c.updated]) if (!p.sameTab && p.kind != 'agent') this.hear(i, p); }, lost);
+      if (i) { if (this.st) this.sendState(true); } else { this.hello(); this.cb(); }
+    } catch (e) { if (['not_permitted', 'not_granted', 'revoked'].includes(e && e.code)) { this.no = 1; this.cb(); } else setTimeout(() => this.join(i), 3000); }
+  }
+  hear(i, p) {
+    const d = p.presence || {}; try {
+      if (!i) { if (d.d && typeof d.d.id == 'string') this.take('p/' + d.d.id, JSON.parse(JSON.stringify(d.d))); return; }
+      if (typeof d.z != 'string') return; const g = this.got[p.peer] = this.got[p.peer] || []; g[i - 1] = d;
+      const h = g[0]; if (!h || !(h.c <= 6)) return; const a = []; for (let k = 0; k < h.c; k++) { if (!g[k] || g[k].t !== h.t) return; a.push(g[k].z); }
+      if (g.done === h.t) return; g.done = h.t;
+      this.rx = this.rx.then(async () => { let u = Uint8Array.from(atob(a.join('')), c => c.charCodeAt(0)); if (h.g) u = await pipe(u, new DecompressionStream('deflate')); this.take('s', JSON.parse(TD.decode(u))); }).catch(() => {});
+    } catch (e) {}
+  }
+  send(t, o) {
+    if (t != 's') { if (this.rs[0]) this.rs[0].presence({ d: JSON.parse(JSON.stringify(o)) }).catch(() => {}); return; }
+    const j = TE.encode(JSON.stringify(o)), tag = o.n + '.' + Math.random().toString(36).slice(2, 8);
+    this.tq = this.tq.then(async () => { const g = typeof CompressionStream == 'function' ? 1 : 0, z = b64(g ? await pipe(j, new CompressionStream('deflate')) : j), c = Math.ceil(z.length / PART); for (let k = 0; k < c && k < 6; k++) if (this.rs[k + 1]) this.rs[k + 1].presence({ z: z.slice(k * PART, (k + 1) * PART), t: tag, c, g }).catch(() => {}); }).catch(() => {});
+  }
+  leave() { this.gone = true; super.leave(); this.rs.forEach(r => r && r.leave().catch(() => {})); }
 }

@@ -1,0 +1,20 @@
+const L=require('./lib.js'),fs=require('fs');const HTML=fs.readFileSync(__dirname+'/../preview.html','utf8');
+const rooms={},pages=new Set();let big=0,pk=0;
+const push=(name,ch)=>{for(const x of (rooms[name]||new Map()).keys())setTimeout(()=>x.pg.evaluate(([n,c])=>window.__in&&window.__in(n,c),[name,{joined:[],updated:[],left:[],...ch}]).catch(()=>{}),40+Math.random()*80)};
+async function mk(b,nm,ok=true){const p=await L.mk(b,nm);const me={pg:p,peer:''};
+ await p.exposeFunction('__out',(op,name,data)=>{if(op=='hi'){for(const n in rooms)if(rooms[n].delete(me))push(n,{left:[{peer:me.peer,presence:{}}]});me.peer=data;return ok}
+  const R=rooms[name]=rooms[name]||new Map();if(op=='join'){const all=[...R].map(([m,d])=>({peer:m.peer,presence:d}));R.set(me,{});push(name,{joined:[{peer:me.peer,presence:{}}]});setTimeout(()=>p.evaluate(([n,c])=>window.__in(n,c),[name,{joined:all,updated:[],left:[]}]).catch(()=>{}),60)}
+  if(op=='pres'){const d={...R.get(me),...data},s=Buffer.byteLength(JSON.stringify(d));big=Math.max(big,s);pk++;if(s>4096)throw new Error('too big '+s);R.set(me,d);push(name,{updated:[{peer:me.peer,presence:d}]})}if(op=='leave'){R.delete(me)}});
+ await p.addInitScript(()=>{const peer='k'+Math.random().toString(36).slice(2),H={};let con=false,up=[];const okP=window.__out('hi','',peer).then(o=>{setTimeout(()=>{con=o;up.forEach(f=>f(o))},300);return o});
+  window.__in=(n,c)=>{const f=x=>x.map(q=>({...q,sameTab:q.peer==peer,isMe:q.peer==peer,kind:'viewer',by:null,guest:true}));(H[n]||[]).forEach(h=>h({joined:f(c.joined),updated:f(c.updated),left:f(c.left),peers:[]}))};
+  window.claude={use:async k=>{if(k!='room')return null;if(!await okP)return null;return{connected:()=>con,onConnection:f=>{up.push(f);setTimeout(()=>f(con),0)},join:async n=>{await window.__out('join',n);return{name:n,presence:d=>window.__out('pres',n,d),onPeers:(h)=>{(H[n]=H[n]||[]).push(h);return()=>{}},leave:async()=>{delete H[n];await window.__out('leave',n)}}}}}}});
+ await p.route('**/play*',r=>r.fulfill({body:HTML,contentType:'text/html; charset=utf-8'}));return p}
+(async()=>{const b=await L.launch(),P=[];for(const n of['タロウ','<i>花子','ケンジ','さくら'])P.push(await mk(b,n));const X=await mk(b,'部外者',false);
+ const h=P[0],U='http://localhost:9000/play';await h.goto(U);await h.waitForSelector('[data-a=create]',{timeout:5000});await h.click('[data-a=create]');await h.waitForTimeout(700);const code=new URL(h.url()).hash;
+ await Promise.all(P.slice(1).map(async p=>{await p.goto(U+code);await p.click('[data-a=join]')}));await h.waitForFunction(()=>document.querySelectorAll('.seat svg').length==4,null,{timeout:9000});await h.screenshot({path:'r1.png'});
+ await X.goto(U+code);await X.waitForTimeout(1500);await X.evaluate(()=>document.querySelector('.scr').scrollTo(0,400));await X.screenshot({path:'r3.png'});console.log('招待なし:',await X.evaluate(()=>[!document.querySelector('[data-a=join]'),!!document.querySelector('[data-a=local]')]));
+ await h.click('[data-a=start]');await Promise.all(P.map(p=>p.waitForSelector('#main',{timeout:6000})));console.log('4台で開始OK');
+ const end=Date.now()+45000;let rel=0;const st=p=>p.evaluate(()=>JSON.parse(localStorage['gl8_room_'+location.hash.slice(1)]).st);
+ while(Date.now()<end){for(const p of P)await L.act(p);if(!rel&&Date.now()>end-24000){rel=1;await P[2].reload();await P[2].waitForSelector('#main',{timeout:6000});console.log('再読込で復帰OK',(await st(P[2])).n);await P[1].evaluate(()=>localStorage.removeItem('gl8_room_'+location.hash.slice(1)));await P[1].reload();await P[1].waitForSelector('[data-a=join]',{timeout:6000});await P[1].click('[data-a=join]');await P[1].waitForSelector('#main',{timeout:6000});console.log('記録が消えた端末も復帰OK',(await st(P[1])).n)}await h.waitForTimeout(80)}
+ await h.waitForTimeout(3000);await P[1].screenshot({path:'r2.png'});const S=await Promise.all(P.map(st));console.log('状態一致',new Set(S.map(x=>JSON.stringify(x))).size==1,'n',S.map(x=>x.n),'巡',S[0].round,'最大',big,'B 送信',pk,'errs',P.flatMap(p=>p.errs));
+ await b.close()})().catch(e=>{console.error(e);process.exit(1)});

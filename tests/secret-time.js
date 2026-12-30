@@ -1,0 +1,14 @@
+const L=require('./lib.js'),fs=require('fs'),D=__dirname+'/../src/';const G=new Function(['content','content2','content3','content4','content5','game'].map(f=>fs.readFileSync(D+f+'.js','utf8')).join('\n')+';return{newGame,reduce,need,ai}')();
+const NM=['ケンタ','ダイキ','ユウジ','タケシ'],R='[data-a=ho]';
+const mk=(ph,seed)=>{let st=G.newGame([0,1,2,3].map(i=>({id:'l'+i,name:NM[i],av:[0,1,5,4][i]})),'long',seed,1);const q={};G.need(st).forEach(x=>q[x]=0);st=G.reduce(st,q);st.pl.forEach(p=>{p.pos=st.nd.findIndex(n=>n[2]>=17);p.m=500});if(ph){st.ph=ph;st.nx='ogiri'}return st};
+const wrap=st=>JSON.stringify({x:{at:1,names:'a',round:1,R:12,json:JSON.stringify({st,inp:{}})}});
+// ケンタ→ダイキの借金が成功した後の状態
+let A;for(let s=1;s<300&&!A;s++){const r=G.reduce(mk('ura',s),{l0:{a:'plot',k:0,tg:1},l1:{a:'no'},l2:{a:'no'},l3:{a:'no'}});if(r.pl[1].m<300)A=r}
+console.log('新聞に犯人名なし',!JSON.stringify(A.nv).includes('ケンタ'),'犯人の数字は不変',A.pl[0].m==500&&A.pl[0].k==mk('ura',1).pl[0].k||A.pl[0].m,'清算待ち',A.pl[0].hd);
+const B=JSON.parse(JSON.stringify(A));B.ph='ura';const hit=G.reduce(B,{l0:{a:'no'},l1:{a:'acc',tg:0},l2:{a:'no'},l3:{a:'no'}}),ng=G.reduce(B,{l0:{a:'no'},l1:{a:'acc',tg:2},l2:{a:'no'},l3:{a:'no'}});console.log('名指し 的中',hit.pl[1].m-B.pl[1].m,hit.pl[0].m-B.pl[0].m,'人違い',ng.pl[1].m-B.pl[1].m,ng.pl[2].m-B.pl[2].m);
+(async()=>{const b=await L.launch();
+const go=async(st,steps)=>{const p=await L.mk(b,'a',{ls:{gl_saves:wrap(st)}});await p.goto('http://localhost:9000/');await p.click('[data-a=resume]');await p.waitForTimeout(300);const o=[];for(const s of steps){if(s.endsWith('.png')){await p.screenshot({path:s});o.push(s,await p.evaluate(()=>[document.querySelector('.goal')?.textContent||'目標なし',document.documentElement.scrollWidth>innerWidth].join()))}else{await p.click(s,{timeout:5000});await p.waitForTimeout(350)}}console.log(o.join(' '),p.errs)};
+await Promise.all([go(mk('',21),['q0.png']),go(B,['q1.png',R,'q2.png','[data-a=pk] >> nth=0','[data-a=go] >> nth=0','q3.png',R,'q4.png']),go(A,['q5.png']),
+(async()=>{const p=await L.mk(b,'a');await p.goto('http://localhost:9000/');await p.click('[data-a=local]');for(let i=0;i<4;i++)await p.fill('#ln'+i,NM[i]);await p.click('[data-a=lstart]');const c={},e=Date.now()+55000;let leak=0,bad=0;
+while(Date.now()<e){const q=await p.evaluate(()=>({h:document.querySelector('#chips').className,r:!!document.querySelector('[data-a=ho]'),g:document.querySelector('.goal b')?.textContent||'',t:document.querySelector('#main').textContent}));const pub=q.r||!['ura','group'].includes(q.h);if(pub&&q.g)leak++;if(!pub&&!q.g)bad++;if(['turn','fork','card','res'].includes(q.h)&&q.r)bad+=1000;const k=q.h+(q.r?'/渡す':'');c[k]=(c[k]||0)+1;await L.act(p);await p.waitForTimeout(90)}console.log('公開画面の目標',leak,'本人画面で目標が無い',bad,JSON.stringify(c),p.errs)})()]);
+await b.close()})().catch(e=>{console.error(e);process.exit(1)})

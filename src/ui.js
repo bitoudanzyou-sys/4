@@ -2,7 +2,8 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const COL = ['#e2452f', '#2f7fd6', '#2f9e62', '#e59a00'], LS = { g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, s(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-const CAN_ONLINE = /*ONLINE*/true && !!(window.crypto && crypto.subtle) && !window.claude;
+const CL = !!window.claude, PAGE = /*PAGE*/'';
+let CAN_ONLINE = /*ONLINE*/true && !!(window.crypto && crypto.subtle) && !CL, hub = null, netS = CL ? 'wait' : ''; // netS: Claudeのページでの接続確認 wait/ok/none
 const RE = ['南無', '草', 'お察し', '因果', '天才'];
 let room = null, scr = 'title', ui = {}, anim = null, lastKey = '', lastN = 0, waitAt = Date.now(), prof = {}, setup = { mode: 'long', cpu: 0 };
 try { prof = JSON.parse(LS.g('gl_prof')) || {}; } catch (e) {}
@@ -86,9 +87,9 @@ function vTitle() {
   return `<div class="scr"><div class="hero">${hero()}</div><div class="ttl"><h1>ご愁傷さまライフ</h1><p>4人の男が、生まれて、モテずに、成仏する。</p></div><div class="pad col"><div id="saves">${vSaves()}</div>${last ? `<button class="line" data-a="join" data-c="${esc(last)}">前回の部屋 ${esc(last)} に戻る</button>` : ''}
   <div><label for="nm">故人(予定)のお名前</label><input type="text" id="nm" maxlength="8" autocomplete="off" placeholder="8文字まで" value="${esc(prof.name)}"></div>
   <div class="avs" role="group" aria-label="遺影を選ぶ">${AVN.map((n, i) => `<button data-a="av" data-i="${i}" aria-label="${n}" aria-pressed="${prof.av == i}">${av(i, COL[i % 4])}</button>`).join('')}</div>
-  ${CAN_ONLINE ? (code ? `<button class="main" data-a="join" data-c="${code}">部屋 ${code} に参列する</button><button class="line" data-a="create">別の部屋をつくる</button>` : `<button class="main" data-a="create">部屋をつくる</button>`) + `<div class="row"><input type="text" id="cd" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="部屋コード" placeholder="部屋コード6文字"><button class="line" data-a="joinc">入る</button></div>` : `<p class="nt">ここは試遊用のページなので、1台で回す遊び方だけができます。</p>`}
+  ${CAN_ONLINE ? (code ? `<button class="main" data-a="join" data-c="${code}">部屋 ${code} に参列する</button><button class="line" data-a="create">別の部屋をつくる</button>` : `<button class="main" data-a="create">部屋をつくる</button>`) + `<div class="row"><input type="text" id="cd" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="部屋コード" placeholder="部屋コード6文字"><button class="line" data-a="joinc">入る</button></div>` : `<p class="nt">${netS == 'wait' ? '別々のスマホで遊べるか確認しています…' : (code ? '部屋 ' + code + ' には、いまは入れません。' : '') + '別々のスマホで遊ぶには、このページに招待されたアカウントでClaudeにログインして開いてください。いまは1台で回す遊び方だけができます。'}</p>`}
   <button class="${CAN_ONLINE ? 'line' : 'main'}" data-a="local">1台のスマホを回して遊ぶ</button>
-  <button class="text" data-a="rule">遊び方</button><p class="sm"><b>18歳以上向け。</b>下ネタ、ドラッグ、不謹慎な冗談を多く含みます。登録不要。プレイヤーは全員、男として生まれます。登場する団体・人物・人生はすべて架空です。</p></div></div>`;
+  <button class="text" data-a="rule">遊び方</button><p class="sm"><b>18歳以上向け。</b>下ネタ、ドラッグ、不謹慎な冗談を多く含みます。${CL ? "" : "登録不要。"}プレイヤーは全員、男として生まれます。登場する団体・人物・人生はすべて架空です。</p></div></div>`;
 }
 function vSaves() {
   const S = Object.entries(Saves.all).sort((a, b) => b[1].at - a[1].at), t = a => { const d = new Date(a); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -97,7 +98,7 @@ function vSaves() {
 }
 const RULE = `<h2>遊び方</h2><div class="col" style="margin-top:10px"><p><b>すごろくと行事の結果は、みんなで見ます。</b>「スマホを渡してください」が出た時だけ、本人以外は見ないでください。<b>自分の裏の目標は、その画面でだけ確認できます。</b></p><p><b>裏の時間:</b> 1巡に1回、全員に順番にスマホを回します。借金を負わせる、通報する、女を寝取るなど、誰かを陥れるか、やられた犯人を名指しできます。結果はすぐあとの「人生新聞」に出ます。成功すれば犯人は伏せられ、失敗するとばれます。名指しが当たれば慰謝料200万。真犯人は最後に全部発表されます。悪だくみは1件-30点、4件目からは-90点。</p><p><b>お金の増やし方:</b> 闇市で札を買い、社会人からは株と賭場も使えます。株は巡の終わりに値段が動きます。</p><p>順番に「命の輪」(1〜5)を回し、出た数だけ人生を進みます。<b>マスの中身は誰かが止まるまでわかりません。</b>就職も恋も、いつ来るかは運しだい。家族は<b>彼女→結婚→妊娠→出産→孫</b>の順に進み、<b>プレイヤーは全員男。彼女と妻は、3人の女性から自分で選べます</b>。相手によって、毎回のお金や心が変わります。</p><p><b>逮捕</b>されると仕事を失い、次の番は刑務所で1回休み。脱獄に成功すれば、すぐ動けます。前科がつくと給料は3割減、最後の裁きでも1犯につき-150点。墓に着いたら死にますが、死んだあとも「あの世」から参加できます。</p><p><b>大きい目</b>は歩合が増え、追い抜いた相手から40万、新しい年代に一番乗りで100万。同じマスで<b>鉢合わせ</b>すると、どちらかが80万を失います。</p><p><b>お金</b>は多いほどよく、<b>徳</b>は裁きで1につき60点。<b>心</b>は0で強制休養、1につき30点。</p><p><b>分かれ道</b>では、残りの歩数を持ったまま好きな道を選べます。道の色で、起きやすいことや歩合が変わります。地図を押すと説明が出ます。</p><p><b>札が増えるのは3つの時だけ:</b> 1の目が出た時、「札」マスに止まった時、一部のできごとの結果。最初は1枚、持てるのは3枚まで。自分の番に、輪を回す前に1枚使えます。<b>他人の番</b>には「幸か不幸か」に賭けられます。当たれば幸+40万、不幸+30万、外れは-20万。</p><p>1巡ごとに<b>全員参加の行事</b>(大喜利、裁判、弔辞、誰が書いたか、ミニゲームなど)。最後は辞世の言葉を残し、閻魔の裁きで総得点を競います。最初に選ぶ<b>裏の人生目標</b>は+500点。</p><p>ゲームは1手ごとに自動セーブされ、タイトルの「続きから」で再開できます。4台で遊ぶ時は、同じリンクを開けば戻れます。誰かが抜けたら、ほかの人が代わりに進められます。</p></div>`;
 const seg = (k, o) => `<div class="seg">${o.map(([v, l]) => `<button data-a="set" data-k="${k}" data-v="${v}" aria-pressed="${setup[k] == v}">${l}</button>`).join('')}</div>`;
-const link = () => location.href.split('#')[0] + '#' + room.code;
+const link = () => (CL && PAGE || location.href.split('#')[0]) + '#' + room.code;
 function vLobby() {
   const L = room.lobby().slice(0, 4), first = L[0] && L[0].id == room.me.id, inn = L.some(p => p.id == room.me.id), n = L.length, tot = Math.min(4, n + +setup.cpu);
   let q = ''; try { const g = qrcode(0, 'M'); g.addData(link()); g.make(); q = `<img class="qr" alt="参加用QRコード" src="${g.createDataURL(5, 8)}">`; } catch (e) {}
@@ -206,14 +207,14 @@ function vClaim() { const st = room.st, off = st.pl.filter(p => !p.cpu && !room.
 
 function render(force) {
   const A = $('#view'); let key, html;
-  if (scr == 'title') { key = 'title' + prof.av + location.hash; html = vTitle; }
+  if (scr == 'title') { key = 'title' + prof.av + location.hash + netS; html = vTitle; }
   else if (scr == 'setup') { key = 'setup' + JSON.stringify(setup); html = vSetup; }
   else if (!room.st) { key = 'lobby' + JSON.stringify([room.lobby().map(p => [p.id, p.name, p.av]), setup]) ; html = vLobby; }
   else if (!room.local && mine(room.st) < 0) { key = 'claim' + room.st.pl.map(p => room.online(p.id)).join(); html = vClaim; }
   else { const st = room.st; key = ['g', st.n, anim ? 'a' : '', actor(st), ui.use, ui.opt, ui.pn, ui.pk, ui.ho, !room.local && room.me.bet ? room.me.bet.tn + '/' + room.me.bet.v : ''].join(); html = vGame; }
   if (key !== lastKey || force) { const sc = $('#main'), same = sc && lastKey.split(',')[1] == key.split(',')[1] ? sc.scrollTop : 0; lastKey = key; A.innerHTML = html(); if ($('#main')) $('#main').scrollTop = same; if ($('#mg')) minigame(); if ($('#odst')) oddgame(); }
   if (scr == 'game') live();
-  else if (scr == 'lobby' && !room.st) { let e = $('#lnet'); if (!e) { e = document.createElement('div'); e.id = 'lnet'; e.className = 'net'; A.prepend(e); } e.hidden = room.up > 0; e.textContent = Date.now() - ui.t0 > 12000 ? '中継所につながりません。Wi-Fiとモバイル回線を切りかえてみてください。' : '接続中…'; }
+  else if (scr == 'lobby' && !room.st) { let e = $('#lnet'); if (!e) { e = document.createElement('div'); e.id = 'lnet'; e.className = 'net'; A.prepend(e); } e.hidden = room.up > 0; e.textContent = Date.now() - ui.t0 > 12000 ? CL ? 'つながりません。招待されたアカウントでClaudeにログインしているか確認し、開きなおしてください。' : '中継所につながりません。Wi-Fiとモバイル回線を切りかえてみてください。' : '接続中…'; }
 }
 function live() { // 頻繁に変わる部分だけを差し替える
   const st = room.st; if (!st || !$('#chips')) return; $('#chips').innerHTML = chips(st);
@@ -296,7 +297,7 @@ function enter(code) {
   readName(); if (!prof.name) { toast('先に名前を入れてください'); $('#nm').focus(); return; }
   if (/iPhone|iPad|Android/.test(navigator.userAgent)) wake();
   try { history.replaceState(null, '', '#' + code); } catch (e) { location.hash = code; } if (room) room.leave(); lastN = 0; ui = { t0: Date.now() }; scr = 'lobby';
-  const seat = LS.g('gl_seat_' + code); room = new Room(code, { id: seat || prof.id, name: prof.name, av: prof.av }, onRoom); LS.s('gl_last', code);
+  const seat = LS.g('gl_seat_' + code); room = hub ? new ClaudeRoom(code, { id: seat || prof.id, name: prof.name, av: prof.av }, onRoom, hub) : new Room(code, { id: seat || prof.id, name: prof.name, av: prof.av }, onRoom); LS.s('gl_last', code);
   const r = room; r.start().then(() => { if (r.st) onRoom('state'); render(); }); render();
 }
 function readName() { const e = $('#nm'); if (e) { prof.name = e.value.trim().slice(0, 8); saveProf(); } }
@@ -334,7 +335,7 @@ const ACT = {
   prox(d) { const st = room.st; room.submit(d.id, ai(st, d.id)); },
   claim(d) { LS.s('gl_seat_' + room.code, d.i); const c = room.code, p = room.st.pl.find(p => p.id == d.i); prof.name = p.name; prof.av = p.av; enter(c); },
   info(d) { const st = room.st, i = +d.i, p = st.pl[i], own = !room.local && p.id == room.me.id; sheet(`<div class="row"><div style="width:84px;flex:none">${av(p.av, COL[i], p)}</div><div><h2>${esc(p.name)}</h2><p>${p.dead ? '故人' : age(st, p) + '歳・' + STAGES[stageOf(st, p)]}</p></div></div><table class="tb"><tr><td>お金 / 徳 / 心</td><td>${yen(p.m)} / ${p.k} / ${p.h}</td></tr><tr><td>職業</td><td>${p.job < 0 ? '無職' : JOBS[p.job][0]}</td></tr><tr><td>家族</td><td>${p.sp ? '既婚' : p.lv ? '彼女あり' : p.div ? '離婚' : '独身'}・子${p.kid}人・孫${p.gk || 0}人${p.pg ? '・もうすぐ誕生' : ''}</td></tr>${(p.sp || p.lv) && MATES[p.mt] ? `<tr><td colspan="2" style="text-align:left;font-weight:400;font-size:14px;white-space:normal"><div class="mt" style="border:0;padding:0">${av(MATES[p.mt][9], MCOL[p.mt % 6])}<div><b>${p.sp ? '妻' : '彼女'}: ${MATES[p.mt][0]}</b> ${MATES[p.mt][1]}<small class="ef">${mateLine(MATES[p.mt])}</small></div></div></td></tr>` : ''}<tr><td>前科</td><td>${p.rec}犯</td></tr>${(p.recs || []).map(x => `<tr><td colspan="2" style="text-align:left;font-weight:400;font-size:14px;white-space:normal">罪状: ${esc(x)}</td></tr>`).join('')}<tr><td>住まい / 保険</td><td>${['賃貸', '持ち家', 'タワマン'][p.house]} / ${p.ins ? 'あり' : 'なし'}</td></tr><tr><td style="font-size:15px">札</td><td style="font-size:15px">${own ? p.it.map(x => ITEMS[x][0]).join('、') || 'なし' : p.it.length + '枚'}</td></tr></table>${goalOf(st) === p ? `<p class="nt" style="margin:10px 0"><b>裏の人生目標: ${MISSIONS[p.ms][0]}</b><br>${MISSIONS[p.ms][1]}</p>` : ''}<h3 style="margin-top:12px">年表</h3>${chron(p)}`); },
-  menu() { sheet(`<h2>メニュー</h2><div class="col" style="margin-top:12px">${room.local ? `<p>1手ごとに自動でセーブしています。<br>いまの状態: ${Saves.text()}</p><button class="main" data-a="save">今すぐセーブ</button>` : `<p>部屋コード <b>${esc(room.code)}</b>・中継所 ${room.up}/${BROKERS.length} 接続中</p><button class="line" data-a="copy">招待リンクをコピー</button>`}<button class="line" data-a="snd">音: ${sound ? 'あり' : 'なし'}</button><button class="line" data-a="map">道の説明</button><button class="line" data-a="rule2">遊び方</button><button class="line" data-a="quit">タイトルへ戻る(${room.local ? 'セーブして終了' : '同じリンクで復帰可'})</button></div>`); },
+  menu() { sheet(`<h2>メニュー</h2><div class="col" style="margin-top:12px">${room.local ? `<p>1手ごとに自動でセーブしています。<br>いまの状態: ${Saves.text()}</p><button class="main" data-a="save">今すぐセーブ</button>` : `<p>部屋コード <b>${esc(room.code)}</b>・${hub ? (room.up ? '接続中' : '接続が切れています') : `中継所 ${room.up}/${BROKERS.length} 接続中`}</p><button class="line" data-a="copy">招待リンクをコピー</button>`}<button class="line" data-a="snd">音: ${sound ? 'あり' : 'なし'}</button><button class="line" data-a="map">道の説明</button><button class="line" data-a="rule2">遊び方</button><button class="line" data-a="quit">タイトルへ戻る(${room.local ? 'セーブして終了' : '同じリンクで復帰可'})</button></div>`); },
   snd(d, e) { sound = !sound; LS.s('gl_snd', sound ? '1' : '0'); e.textContent = '音: ' + (sound ? 'あり' : 'なし'); snd('rin'); }, rule2(d, e) { e.closest('.sheet').remove(); sheet(RULE); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { ACT[b.dataset.a](b.dataset, b); } else if (e.target.classList.contains('sheet')) e.target.remove(); });
@@ -342,4 +343,12 @@ addEventListener('hashchange', () => { if (scr == 'title') render(); });
 setInterval(() => { if (scr == 'game' && room && room.st) live(); }, 3000);
 Saves.start(() => { const e = $('#saves'), h = e && vSaves(); if (e && e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } const v = $('#svs'); if (v) v.textContent = Saves.text(); });
 // 途中で再読み込みしても、名前があればそのまま席に戻る
-{ const c = location.hash.slice(1); if (CAN_ONLINE && /^[A-Z0-9]{6}$/.test(c) && prof.name && LS.g('gl_last') == c && LS.g('gl8_room_' + c)) enter(c); else render(); }
+function boot() { const c = location.hash.slice(1); if (CAN_ONLINE && /^[A-Z0-9]{6}$/.test(c) && prof.name && LS.g('gl_last') == c && LS.g('gl8_room_' + c)) enter(c); else render(); }
+boot();
+if (CL) (async () => { // Claudeのページなら、別々のスマホで遊べるか確かめる
+  let h = null; try { h = await window.claude.use('room'); } catch (e) {}
+  if (h && !h.connected()) await new Promise(ok => { const t = setTimeout(ok, 12000), done = () => { clearTimeout(t); ok(); }; h.onConnection(c => { if (c) done(); }, () => { h = null; done(); }); });
+  if (h && !h.connected()) h = null;
+  hub = h; CAN_ONLINE = !!h; netS = h ? 'ok' : 'none'; if (scr != 'title') return;
+  const f = document.activeElement && document.activeElement.id; readName(); boot(); if (f && $('#' + f)) $('#' + f).focus();
+})();
