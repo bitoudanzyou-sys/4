@@ -14,3 +14,5 @@
 Playwright が必要です。`cd tests && npm install && node server.js` を動かしたまま、別の画面で次を実行します。
 - `online-mqtt.js` 4台対戦(模擬の中継所) / `online-claude.js` 4台対戦(Claudeの room を模擬)
 - `finish-rematch.js` 終盤から再戦まで / `save.js` セーブと再開 / `secret-time.js` 裏の時間と目標の表示
+
+公開ページ: https://bitoudanzyou-sys.github.io/4/
